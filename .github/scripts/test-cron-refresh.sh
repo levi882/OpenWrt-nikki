@@ -33,6 +33,7 @@ awk '
 ' nikki/files/nikki.init |
 	sed -e "s|/etc/crontabs/root|$cron_file|g" \
 	    -e "s|/etc/init.d/cron|$cron_service|g" > "$source_block"
+grep -Fq '/etc/init.d/nikki scheduled_refresh #nikki scheduled restart' "$source_block" || fail 'Scheduled restart bypasses validation.'
 test -s "$source_block" || fail 'The service cron block was not found.'
 
 log() { :; }

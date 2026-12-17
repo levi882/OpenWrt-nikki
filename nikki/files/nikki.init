@@ -8,6 +8,7 @@ PROG="/usr/bin/mihomo"
 
 . "$IPKG_INSTROOT/etc/nikki/scripts/include.sh"
 
+extra_command 'scheduled_refresh' 'Validate the current subscription before restarting'
 extra_command 'update_subscription' 'Update subscription by section id'
 extra_command 'update_china_ip' 'Update China mainland IP lists'
 extra_command 'clear_logs' 'Clear logs if size exceeds the limit'
@@ -57,6 +58,11 @@ boot() {
 }
 
 start_service() {
+	nikki_start ""
+}
+
+nikki_start() {
+	local candidate="$1"
 	# prepare files
 	prepare_files
 	# load config
@@ -67,7 +73,7 @@ start_service() {
 	if [ "$enabled" = 0 ]; then
 		log "App" "Disabled."
 		log "App" "Exit."
-		return
+		return 1
 	fi
 	# start
 	log "App" "Enabled."
@@ -76,7 +82,7 @@ start_service() {
 	if [ ! -x $PROG ]; then
 		log "App" "Core is not executable."
 		log "App" "Exit."
-		return
+		return 1
 	fi
 	# get config
 	## app config
@@ -147,77 +153,80 @@ start_service() {
 	# get profile
 	local profile_type; profile_type=$(echo "$profile" | cut -d ':' -f 1)
 	local profile_id; profile_id=$(echo "$profile" | cut -d ':' -f 2)
-	if [ "$profile_type" = "file" ]; then
+	if [ -n "$candidate" ]; then
+		cp "$candidate" "$RUN_PROFILE_PATH" || return 1
+		test_profile=1
+	elif [ "$profile_type" = "file" ]; then
 		local profile_name; profile_name="$profile_id"
 		local profile_file; profile_file="$PROFILES_DIR/$profile_name"
 		log "Profile" "Use file: $profile_name."
 		if [ ! -f "$profile_file" ]; then
 			log "Profile" "File not found."
 			log "App" "Exit."
-			return
+			return 1
 		fi
-		cp -f "$profile_file" "$RUN_PROFILE_PATH"
+		cp -f "$profile_file" "$RUN_PROFILE_PATH" || return 1
 	elif [ "$profile_type" = "subscription" ]; then
 		local subscription_section; subscription_section="$profile_id"
 		local subscription_prefer
 		config_get subscription_prefer "$subscription_section" "prefer" "remote"
 		log "Profile" "Use subscription: $subscription_section."
 		local subscription_file; subscription_file="$SUBSCRIPTIONS_DIR/$subscription_section.yaml"
-		if [ "$subscription_prefer" = "remote" ] || [ ! -f "$subscription_file" ]; then
+		if { [ "$subscription_prefer" = "remote" ] && [ "$NIKKI_SKIP_FETCH" != 1 ]; } || [ ! -f "$subscription_file" ]; then
 			update_subscription "$subscription_section"
 		fi
 		if [ ! -f "$subscription_file" ]; then
 			log "Profile" "Subscription file not found."
 			log "App" "Exit."
-			return
+			return 1
 		fi
-		cp -f "$subscription_file" "$RUN_PROFILE_PATH"
+		cp -f "$subscription_file" "$RUN_PROFILE_PATH" || return 1
 	else
 		log "Profile" "No profile/subscription selected."
 		log "App" "Exit."
-		return
+		return 1
 	fi
 	# mixin
 	if [ "$core_only" = 0 ]; then
 		log "Mixin" "Mixin config."
 		if [ "$overwrite_authentication" = 1 ]; then
-			yq -M -i 'del(.authentication)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.authentication)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_tun_dns_hijack" = 1 ]; then
-			yq -M -i 'del(.tun.dns-hijack)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.tun.dns-hijack)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_fake_ip_filter" = 1 ]; then
-			yq -M -i 'del(.dns.fake-ip-filter)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.dns.fake-ip-filter)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_hosts" = 1 ]; then
-			yq -M -i 'del(.hosts)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.hosts)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_dns_nameserver" = 1 ]; then
-			yq -M -i 'del(.dns.default-nameserver) | del(.dns.proxy-server-nameserver) | del(.dns.direct-nameserver) | del(.dns.nameserver) | del(.dns.fallback) ' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.dns.default-nameserver) | del(.dns.proxy-server-nameserver) | del(.dns.direct-nameserver) | del(.dns.nameserver) | del(.dns.fallback) ' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_dns_nameserver_policy" = 1 ]; then
-			yq -M -i 'del(.dns.nameserver-policy)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.dns.nameserver-policy)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_sniffer_force_domain_name" = 1 ]; then
-			yq -M -i 'del(.sniffer.force-domain)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.sniffer.force-domain)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_sniffer_ignore_domain_name" = 1 ]; then
-			yq -M -i 'del(.sniffer.skip-domain)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.sniffer.skip-domain)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$overwrite_sniffer_sniff" = 1 ]; then
-			yq -M -i 'del(.sniffer.sniff)' "$RUN_PROFILE_PATH"
+			yq -M -i 'del(.sniffer.sniff)' "$RUN_PROFILE_PATH" || return 1
 		fi
 		if [ "$mixin_file_content" = 0 ]; then
-			ucode -S "$MIXIN_UC" | yq -M -p json -o yaml | yq -M -i eval-all '... comments="" | . as $item ireduce ({}; . * $item ) | .proxies = .nikki-proxies + .proxies | del(.nikki-proxies) | .proxy-groups = .nikki-proxy-groups + .proxy-groups | del(.nikki-proxy-groups) | .rules = .nikki-rules + .rules | del(.nikki-rules) | explode(.)' "$RUN_PROFILE_PATH" -
+			ucode -S "$MIXIN_UC" | yq -M -p json -o yaml | yq -M -i eval-all '... comments="" | . as $item ireduce ({}; . * $item ) | .proxies = .nikki-proxies + .proxies | del(.nikki-proxies) | .proxy-groups = .nikki-proxy-groups + .proxy-groups | del(.nikki-proxy-groups) | .rules = .nikki-rules + .rules | del(.nikki-rules) | explode(.)' "$RUN_PROFILE_PATH" - || return 1
 		elif [ "$mixin_file_content" = 1 ]; then
-			ucode -S "$MIXIN_UC" | yq -M -p json -o yaml | yq -M -i eval-all '... comments="" | . as $item ireduce ({}; . * $item ) | .proxies = .nikki-proxies + .proxies | del(.nikki-proxies) | .proxy-groups = .nikki-proxy-groups + .proxy-groups | del(.nikki-proxy-groups) | .rules = .nikki-rules + .rules | del(.nikki-rules) | explode(.)' "$RUN_PROFILE_PATH" "$MIXIN_FILE_PATH" -
+			ucode -S "$MIXIN_UC" | yq -M -p json -o yaml | yq -M -i eval-all '... comments="" | . as $item ireduce ({}; . * $item ) | .proxies = .nikki-proxies + .proxies | del(.nikki-proxies) | .proxy-groups = .nikki-proxy-groups + .proxy-groups | del(.nikki-proxy-groups) | .rules = .nikki-rules + .rules | del(.nikki-rules) | explode(.)' "$RUN_PROFILE_PATH" "$MIXIN_FILE_PATH" - || return 1
 		fi
 		if [ "$proxy_enabled" = 1 ]; then
 			if yq -M -e 'has("tun")' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
-				yq -M -i '(.tun) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH"
+				yq -M -i '(.tun) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH" || return 1
 			fi
 			if yq -M -e 'has("listeners")' "$RUN_PROFILE_PATH" > /dev/null 2>&1; then
-				yq -M -i '(.listeners[] | select(.type == "tun")) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH"
+				yq -M -i '(.listeners[] | select(.type == "tun")) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH" || return 1
 			fi
 		fi
 	fi
@@ -229,7 +238,7 @@ start_service() {
 				log "Profile" "Check failed."
 				log "Profile" "DNS should be enabled and listen should be defined."
 				log "App" "Exit."
-				return
+				return 1
 			fi
 		fi
 		if [ "$tcp_mode" = "redirect" ]; then
@@ -237,7 +246,7 @@ start_service() {
 				log "Profile" "Check failed."
 				log "Profile" "Redirect Port/Listener should be defined."
 				log "App" "Exit."
-				return
+				return 1
 			fi
 		fi
 		if [ "$tcp_mode" = "tproxy" ] || [ "$udp_mode" = "tproxy" ]; then
@@ -245,7 +254,7 @@ start_service() {
 				log "Profile" "Check failed."
 				log "Profile" "TPROXY Port/Listener should be defined."
 				log "App" "Exit."
-				return
+				return 1
 			fi
 		fi
 		if [ "$tcp_mode" = "tun" ] || [ "$udp_mode" = "tun" ]; then
@@ -253,7 +262,7 @@ start_service() {
 				log "Profile" "Check failed."
 				log "Profile" "TUN should be defined."
 				log "App" "Exit."
-				return
+				return 1
 			fi
 		fi
 		log "Profile" "Check passed."
@@ -269,15 +278,16 @@ start_service() {
 			QUIC_GO_DISABLE_GSO="$env_disable_quic_go_gso" \
 			QUIC_GO_DISABLE_ECN="$env_disable_quic_go_ecn" \
 			SKIP_SYSTEM_IPV6_CHECK="$env_skip_system_ipv6_check" \
-			$PROG -d "$RUN_DIR" -t >> "$CORE_LOG_PATH" 2>&1; then
+			$PROG -d "$RUN_DIR" -f "$RUN_PROFILE_PATH" -t >> "$CORE_LOG_PATH" 2>&1; then
 			log "Profile" "Test passed."
 		else
 			log "Profile" "Test failed."
 			log "Profile" "Please check the core log to find out the problem."
 			log "App" "Exit."
-			return
+			return 1
 		fi
 	fi
+	[ -z "$candidate" ] || return 0
 	# start core
 	log "Core" "Start."
 	procd_open_instance nikki
@@ -315,7 +325,7 @@ start_service() {
 	## add restart cron if needed
 	if [ "$scheduled_restart" = 1 ] && [ -n "$scheduled_restart_cron" ]; then
 		log "App" "Set scheduled restart."
-		echo "$scheduled_restart_cron /etc/init.d/nikki restart #nikki scheduled restart" >> "/etc/crontabs/root"
+		echo "$scheduled_restart_cron /etc/init.d/nikki scheduled_refresh #nikki scheduled restart" >> "/etc/crontabs/root"
 	fi
 	## add log scheduled clear cron if needed
 	if [ "$log_scheduled_clear" = 1 ] && [ -n "$log_scheduled_clear_cron" ]; then
@@ -594,6 +604,89 @@ clear_logs() {
 	fi
 }
 
+# Scheduled refresh runs with the existing proxy alive. Keep all download
+# headers, the raw subscription and the merged test profile out of live paths.
+scheduled_refresh() (
+	local oldmask=$(umask)
+	umask 077
+	prepare_files
+	[ "$(uci -q get nikki.config.enabled)" = 1 ] || return 1
+	local profile section file stage previous oldpid
+	profile=$(uci -q get nikki.config.profile)
+	case "$profile" in
+		file:*) umask "$oldmask"; /etc/init.d/nikki restart; return $? ;;
+		subscription:*) section=${profile#subscription:} ;;
+		*) return 1 ;;
+	esac
+	case "$section" in ''|*[!a-zA-Z0-9_]*) return 1 ;; esac
+	file="$SUBSCRIPTIONS_DIR/$section.yaml"
+	oldpid=$(cat "$PID_FILE_PATH" 2>/dev/null)
+	if [ ! -s "$file" ] || [ -z "$oldpid" ] || ! kill -0 "$oldpid" 2>/dev/null; then
+		log "Schedule" "核心未运行或本地订阅不存在，跳过更新。"
+		return 1
+	fi
+	stage="$TEMP_DIR/refresh.lock"
+	mkdir "$stage" 2>/dev/null || return 1
+	trap 'rm -f "$stage"/*; rmdir "$stage"' EXIT
+	trap 'exit 1' HUP INT TERM
+	log "Schedule" "保持代理运行，开始下载并校验订阅。"
+	if ! ( TEMP_DIR="$stage"; update_subscription "$section" stage ) ||
+	   [ ! -s "$stage/$section.yaml" ] ||
+	   ! subscription_complete "$file" "$stage/$section.yaml" ||
+	   ! ( set -o pipefail; RUN_PROFILE_PATH="$stage/config.yaml"; CORE_LOG_PATH="$stage/test.log"; nikki_start "$stage/$section.yaml" ); then
+		log "Schedule" "订阅下载、混入或核心校验失败，保留原配置，跳过重启。"
+		return 1
+	fi
+	if [ "$(uci -q get nikki.config.profile)" != "$profile" ] ||
+	   [ "$(cat "$PID_FILE_PATH")" != "$oldpid" ] || ! kill -0 "$oldpid" ||
+	   [ -n "$(uci -q changes nikki)" ]; then
+		log "Schedule" "配置或进程已变化，跳过重启。"
+		return 1
+	fi
+	previous="$file.previous"
+	cp "$file" "$stage/previous" || return 1
+	install_subscription "$stage/previous" "$previous" || return 1
+	install_subscription "$stage/$section.yaml" "$file" || return 1
+	log "Schedule" "订阅校验通过，使用本地副本重启。"
+	umask "$oldmask"
+	if NIKKI_SKIP_FETCH=1 /etc/init.d/nikki restart && refreshed_core_ready "$oldpid"; then
+		log "Schedule" "订阅更新及重启成功。"
+		return 0
+	fi
+	log "Schedule" "新配置启动异常，恢复上次订阅。"
+	install_subscription "$previous" "$file" || return 1
+	NIKKI_SKIP_FETCH=1 /etc/init.d/nikki restart && refreshed_core_ready "$oldpid" ||
+		log "Schedule" "回退启动失败，请检查核心日志。"
+	return 1
+)
+
+# A converter can return HTTP 200 with just proxies and no routing policy.
+subscription_complete() (
+	set -o pipefail
+	yq -M -r '[ (.proxies|length), (.["proxy-providers"]|length), (.rules|length), (.["rule-providers"]|length) ] | @tsv' "$1" "$2" |
+		awk 'NR == 1 { rules = $3; providers = $4 }
+		     NR == 2 { valid = NF == 4 && ($1 + $2 > 0) && (!rules || $3 > 0) && (!providers || $4 > 0) }
+		     END { exit !(NR == 2 && valid) }'
+)
+
+install_subscription() {
+	local tmp
+	tmp=$(mktemp "$2.tmp.XXXXXX") || return 1
+	if cat "$1" > "$tmp" && mv -f "$tmp" "$2"; then return 0; fi
+	rm -f "$tmp"
+	return 1
+}
+
+refreshed_core_ready() {
+	local pid
+	sleep 3
+	pid=$(cat "$PID_FILE_PATH" 2>/dev/null)
+	[ -n "$pid" ] && [ "$pid" != "$1" ] && [ -f "$STARTED_FLAG_PATH" ] &&
+		kill -0 "$pid" 2>/dev/null || return 1
+	sleep 3
+	kill -0 "$pid" 2>/dev/null && [ "$pid" = "$(cat "$PID_FILE_PATH")" ]
+}
+
 update_subscription() {
 	local section; section="$1"
 	if [ -z "$section" ]; then
@@ -665,6 +758,10 @@ update_subscription() {
 	else
 		log "Profile" "Subscription download failed."
 		success=0
+	fi
+	if [ "$2" = stage ]; then
+		[ "$success" = 1 ]
+		return $?
 	fi
 	# check if success
 	if [ "$success" = 1 ]; then
