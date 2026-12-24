@@ -23,7 +23,9 @@ fi
 test ! -e nikki/files/nikki-wrapper.init || fail 'The split init wrapper is not downgrade compatible.'
 
 require_literal nikki/Makefile '+mihomo-meta'
-require_literal nikki/Makefile 'PKG_RELEASE:=9'
+require_literal nikki/Makefile 'PKG_RELEASE:=10'
+require_literal nikki/Makefile '$(INSTALL_BIN) $(CURDIR)/files/scripts/core_guard.sh $(1)/etc/nikki/scripts/core_guard.sh'
+require_literal nikki/files/nikki.init 'PROG="/etc/nikki/scripts/core_guard.sh"'
 require_literal luci-app-nikki/Makefile 'PKG_RELEASE:=6'
 
 require_literal nikki/Makefile '$(INSTALL_BIN) $(CURDIR)/files/nikki.init $(1)/etc/init.d/nikki'
@@ -46,5 +48,6 @@ find nikki/files -type f \( -name '*.sh' -o -name '*.init' \) -print0 |
 	done
 
 bash .github/scripts/test-cron-refresh.sh
+sh .github/scripts/test-core-guard.sh
 
 echo 'Verified legacy paths, original meta core dependency, preserved data files, and shell syntax.'

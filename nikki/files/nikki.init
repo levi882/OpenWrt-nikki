@@ -4,7 +4,7 @@ START=99
 STOP=10
 USE_PROCD=1
 
-PROG="/usr/bin/mihomo"
+PROG="/etc/nikki/scripts/core_guard.sh"
 
 . "$IPKG_INSTROOT/etc/nikki/scripts/include.sh"
 
@@ -229,6 +229,10 @@ nikki_start() {
 				yq -M -i '(.listeners[] | select(.type == "tun")) |= (.auto-route = false | .auto-redirect = false | .auto-detect-interface = false | .disable-icmp-forwarding = true)' "$RUN_PROFILE_PATH" || return 1
 			fi
 		fi
+	fi
+	# Optional router-local groups. No subscription data is distributed here.
+	if [ -f /etc/zgo-yama/merge.sh ]; then
+		sh /etc/zgo-yama/merge.sh "$RUN_PROFILE_PATH" || return 1
 	fi
 	# check profile
 	if [ "$core_only" = 0 ] && [ "$proxy_enabled" = 1 ]; then
