@@ -3,12 +3,11 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=mihomo-meta
 PKG_VERSION:=1.19.35
 
-PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
-PKG_SOURCE_SUBDIR:=$(PKG_NAME)-$(PKG_VERSION)
-PKG_SOURCE_PROTO:=git
-PKG_SOURCE_URL:=https://github.com/MetaCubeX/mihomo.git
-PKG_SOURCE_VERSION:=v1.19.35
-PKG_MIRROR_HASH:=09bcb460cd46d3bd21aba7b5bad6e420655d196696e36ff3c4b261ece2053df9
+# Smart fork, pinned to the exact source tested on the x86_64 feed.
+PKG_SOURCE_VERSION:=15d3fbb6145a21f24d2b645a62c7214584b11e66
+PKG_SOURCE:=$(PKG_SOURCE_VERSION).tar.gz
+PKG_SOURCE_URL:=https://github.com/vernesong/mihomo/archive/
+PKG_HASH:=053ed7ce73e404de54367524077ee7fb69b8d3f7fa2838740ee139d7161fbeeb
 
 PKG_LICENSE:=GPL3.0+
 PKG_MAINTAINER:=Joseph Mory <morytyann@gmail.com>
@@ -18,7 +17,7 @@ PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
 PKG_BUILD_VERSION:=v1.19.35
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
+PKG_BUILD_DIR:=$(BUILD_DIR)/mihomo-$(PKG_SOURCE_VERSION)
 PKG_BUILD_TIME:=$(shell date -u -Iseconds)
 
 GO_PKG:=github.com/metacubex/mihomo
@@ -33,8 +32,8 @@ include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 define Package/mihomo-meta
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=A rule based proxy in Go.
-  URL:=https://wiki.metacubex.one
+  TITLE:=Mihomo with Smart proxy groups (vernesong, 15d3fbb).
+  URL:=https://github.com/vernesong/mihomo
   DEPENDS:=$(GO_ARCH_DEPENDS) +ca-bundle +ip-full +kmod-inet-diag +kmod-tun
   PROVIDES:=mihomo
   CONFLICTS:=mihomo-alpha
@@ -45,7 +44,7 @@ define Package/mihomo-meta
 endef
 
 define Package/mihomo-meta/description
-  A rule based proxy in Go.
+  Mihomo with Smart proxy groups (vernesong, 15d3fbb).
 endef
 
 define Package/mihomo-meta/install
