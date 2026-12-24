@@ -43,6 +43,11 @@ jobs:
         env:
           VERIFY_SOURCE: ${{ inputs.verify_source || false }}
         run: |
+          if grep -q '^PKG_BUILD_VERSION:=alpha-smart-' mihomo-meta/Makefile; then
+            echo 'Pinned Smart build. Skipping the MetaCubeX stable updater.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'build=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           args=()
           if [ "$VERIFY_SOURCE" = true ]; then
             args+=(--verify-source)

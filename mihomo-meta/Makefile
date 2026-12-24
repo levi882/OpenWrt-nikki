@@ -16,7 +16,8 @@ PKG_BUILD_DEPENDS:=golang/host
 PKG_BUILD_PARALLEL:=1
 PKG_BUILD_FLAGS:=no-mips16
 
-PKG_BUILD_VERSION:=v1.19.35
+# Auto updates follow the Smart fork only for alpha-prefixed versions.
+PKG_BUILD_VERSION:=alpha-smart-15d3fbb
 PKG_BUILD_DIR:=$(BUILD_DIR)/mihomo-$(PKG_SOURCE_VERSION)
 PKG_BUILD_TIME:=$(shell date -u -Iseconds)
 

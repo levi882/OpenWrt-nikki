@@ -23,6 +23,8 @@ fi
 test ! -e nikki/files/nikki-wrapper.init || fail 'The split init wrapper is not downgrade compatible.'
 
 require_literal nikki/Makefile '+mihomo-meta'
+smart_commit="$(sed -n 's/^PKG_SOURCE_VERSION:=//p' mihomo-meta/Makefile)"
+grep -Fxq "PKG_BUILD_VERSION:=alpha-smart-${smart_commit:0:7}" mihomo-meta/Makefile || fail 'Smart update channel must match the pinned commit.'
 require_literal nikki/Makefile 'PKG_RELEASE:=10'
 require_literal nikki/Makefile '$(INSTALL_BIN) $(CURDIR)/files/scripts/core_guard.sh $(1)/etc/nikki/scripts/core_guard.sh'
 require_literal nikki/files/nikki.init 'PROG="/etc/nikki/scripts/core_guard.sh"'
